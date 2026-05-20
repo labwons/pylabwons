@@ -51,17 +51,29 @@ class TimeSeries(Series):
         return TimeSeries(self.rolling(window=window).mean(), name=f'{self.name}({window})', unit=self.unit)
 
     def show(self, **kwargs) -> go.Figure:
-        fig = make_subplots(shared_xaxes=True, specs=[[{"secondary_y": True, "r": -0.06}]])
+        if self._is_mom_yoy:
+            include_mom = include_yoy = False
+        else:
+            include_mom = kwargs.get('include_mom', True)
+            include_yoy = kwargs.get('include_yoy', True)
+
+        if include_mom or include_yoy or kwargs.get('secondary_y', False):
+            fig = make_subplots(shared_xaxes=True, specs=[[{"secondary_y": True, "r": -0.06}]])
+        else:
+            fig = go.Figure()
         fig.update_layout(
             height=kwargs.get('height', 600),
             template=kwargs.get('template', 'plotly_dark'),
             hovermode=kwargs.get('hovermode', 'x unified'),
             legend=dict(orientation='h', yanchor='bottom', y=1.02, xanchor='right', x=1),
-            yaxis2=dict(showgrid=False, zeroline=False)
         )
-        fig.add_trace(self.trace(), secondary_y=False)
-        if not self._is_mom_yoy:
+        fig.add_trace(self.trace())
+
+        if include_mom or include_yoy or kwargs.get('secondary_y', False):
+            fig.update_layout(yaxis2=dict(showgrid=False, zeroline=False))
+        if include_mom:
             fig.add_trace(self.mom.trace(visible='legendonly'), secondary_y=True)
+        if include_yoy:
             fig.add_trace(self.yoy.trace(visible='legendonly'), secondary_y=True)
         return fig
 
