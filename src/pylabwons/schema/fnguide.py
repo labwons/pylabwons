@@ -19,6 +19,14 @@ URLS = lambda ticker: DataDict(
     XML=f"http://cdn.fnguide.com/SVO2/xml/Snapshot_all/{ticker}.xml"
 )
 
+# 신규 사이트 (wcomp.fnguide.com) - 기존 사이트(comp.fnguide.com)는 404 처리됨
+WCOMP = "https://wcomp.fnguide.com"
+
+URLS_WCOMP = lambda ticker: DataDict(
+    SNAPSHOT=f"{WCOMP}/CompanyInfo/Snapshot?cmp_cd={ticker}",
+    FINANCIAL=f"{WCOMP}/CompanyInfo/getSnpFinancial?cmp_cd={ticker}",
+)
+
 HEADER = {
     "User-Agent": (
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -29,6 +37,18 @@ HEADER = {
     "Accept-Language": "ko-KR,ko;q=0.9",
     "Referer": "https://comp.fnguide.com/",
     "Connection": "keep-alive",
+}
+
+HEADER_WCOMP = {
+    **HEADER,
+    "Referer": f"{WCOMP}/",
+}
+
+# 신규 사이트 재무 하이라이트 항목명 -> 기존 스키마 항목명
+RENAME_FINANCIAL = {
+    "발행주식수(보통주)": "발행주식수",
+    "현금DPS": "DPS",
+    "현금배당수익률": "배당수익률",
 }
 
 LABEL_ESTIMATION = {
