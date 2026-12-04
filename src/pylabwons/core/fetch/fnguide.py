@@ -637,7 +637,13 @@ class FnGuide:
         return np.nan
 
     @cached_property
-    def numbers(self) -> Series:
+    def numbers_deprecated(self) -> Series:
+        """기존 구현 (보존용).
+
+        재무제표 미제공 종목에서 `_statement2numbers()` 가 ValueError 를 내면
+        스냅샷에서 이미 파싱한 종가·52주 고저·PER·PBR·유동주식까지 통째로 유실된다.
+        실제 호출은 수정 구현 `numbers` 를 사용한다.
+        """
         close = self._split(self._price('close'))[0]
         high, low = self._split(self._price('fiftyTwoWeek'))
         outstanding, preferred = self._split(self._price('sharesOutstanding'))
@@ -671,6 +677,70 @@ class FnGuide:
                 self.estimation,
                 self._statement2numbers(self.annual_statement, self.quarter_statement)
             ])
+        data.name = self.ticker
+        if not data.index.is_unique:
+            data = data.sort_values(na_position='last') \
+                .groupby(level=0) \
+                .head(1)
+        return data
+
+    @cached_property
+    def numbers_snapshot(self) -> Series:
+        """스냅샷·컨센서스 지표만 취합 (재무제표 미제공 종목용).
+
+        종가/52주 최고·최저/외국인지분율/베타/발행·유동주식수/PER·PBR/컨센서스는
+        스냅샷 페이지만으로 확보되므로, 재무제표가 없어도 이 값들은 유지한다.
+        """
+        close = self._split(self._price('close'))[0]
+        high, low = self._split(self._price('fiftyTwoWeek'))
+        outstanding, preferred = self._split(self._price('sharesOutstanding'))
+        floating, floating_rate = self._split(self._price('sharesFloating'))
+
+        data = Series(data=dict(
+            numbersDate=self.date,
+            close=close,
+            fiftyTwoWeekHigh=high,
+            fiftyTwoWeekLow=low,
+            foreignRate=self._price('foreignRate'),
+            beta=self._price('beta'),
+            sharesOutstanding=outstanding,
+            sharesPreferred=preferred,
+            sharesFloating=floating,
+            sharesFloatingRate=floating_rate,
+            ifrsType=self.gb if not self.ticker in SCHEMA.NUMBER_EXCEPTION else np.nan,
+            fiscalPe=self._relative('fiscalPe'),
+            forwardPe=self._relative('forwardPe'),
+            industryPe=self._relative('industryPe'),
+            fiscalPriceToBook=self._relative('fiscalPriceToBook'),
+        ))
+        data = data.map(self._typecast)
+
+        if data.fiscalPe > 0:
+            data['fiscalEps'] = round(data.close / data.fiscalPe, 2)
+        data['forwardEps'] = round(data.close / data.forwardPe, 2) if data.forwardPe > 0 else np.nan
+        try:
+            data = pd.concat([data, self.estimation])
+        except (ValueError, IndexError, KeyError):
+            pass  # 컨센서스 테이블이 없는 종목
+        return data
+
+    @cached_property
+    def numbers(self) -> Series:
+        """스냅샷 지표 + 컨센서스 + 재무제표 파생 지표.
+
+        재무제표 병합 단계만 분리해, 재무제표 미제공(ValueError) 종목에서도
+        이미 파싱한 스냅샷 값(종가·52주 고저·PER·PBR·유동주식 등)을 버리지 않는다.
+        """
+        data = self.numbers_snapshot.copy()
+        if not self.ticker in SCHEMA.NUMBER_EXCEPTION:
+            try:
+                data = pd.concat([
+                    data,
+                    self._statement2numbers(self.annual_statement, self.quarter_statement)
+                ])
+            except (ValueError, IndexError, KeyError) as e:
+                # ValueError: 'No financial statement' (재무제표 미제공)
+                data = self.numbers_snapshot.copy()
         data.name = self.ticker
         if not data.index.is_unique:
             data = data.sort_values(na_position='last') \
